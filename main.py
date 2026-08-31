@@ -1,15 +1,28 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="ANUBHAV API")
+from app.routers.invoice import router as invoice_router
+
+
+app = FastAPI(
+    title="ANUBHAV API",
+    version="1.0.0"
+)
 
 
 # =========================
-# GST CALCULATION REQUEST
+# GST CONFIGURATION
+# =========================
+
+VALID_GST_RATES = {0, 5, 12, 18, 28}
+
+
+# =========================
+# GST REQUEST
 # =========================
 
 class GSTRequest(BaseModel):
-    amount: float = Field(gt=0)
+    amount: float = Field(..., gt=0)
     gst_rate: float
     tax_type: str
 
@@ -19,15 +32,8 @@ class GSTRequest(BaseModel):
 # =========================
 
 class GSTInclusiveRequest(BaseModel):
-    total_amount: float = Field(gt=0)
+    total_amount: float = Field(..., gt=0)
     gst_rate: float
-
-
-# =========================
-# GST RATE VALIDATION
-# =========================
-
-VALID_GST_RATES = {0, 5, 12, 18, 28}
 
 
 # =========================
@@ -43,7 +49,7 @@ def home():
 
 
 # =========================
-# GST CALCULATION API
+# GST CALCULATE
 # =========================
 
 @app.post("/v1/gst/calculate")
@@ -87,7 +93,7 @@ def calculate_gst(data: GSTRequest):
 
 
 # =========================
-# GST INCLUSIVE CALCULATION
+# GST INCLUSIVE
 # =========================
 
 @app.post("/v1/gst/inclusive")
@@ -111,3 +117,10 @@ def calculate_gst_inclusive(data: GSTInclusiveRequest):
         "taxable_amount": round(taxable_amount, 2),
         "gst_amount": round(gst_amount, 2)
     }
+
+
+# =========================
+# INVOICE API
+# =========================
+
+app.include_router(invoice_router)
