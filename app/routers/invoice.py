@@ -2,11 +2,42 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from pypdf import PdfReader
 from io import BytesIO
 import re
+from fastapi import APIRouter, UploadFile, File, HTTPException
+from pypdf import PdfReader
+from io import BytesIO
+import re
+import fitz
+import pytesseract
+from PIL import Image
+
+pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 router = APIRouter(
     prefix="/v1/invoice",
     tags=["Invoice"]
 )
+def extract_ocr_text(file_content: bytes) -> str:
+    ocr_text = []
+
+    pdf = fitz.open(stream=file_content, filetype="pdf")
+
+    for page in pdf:
+        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+
+        image = Image.frombytes(
+            "RGB",
+            [pix.width, pix.height],
+            pix.samples
+        )
+
+        text = pytesseract.image_to_string(image)
+
+        if text.strip():
+            ocr_text.append(text.strip())
+
+    pdf.close()
+
+    return "\n".join(ocr_text)
 
 
 # =========================
@@ -649,11 +680,7 @@ async def extract_invoice(
             )
 
     else:
-
-        extracted_text = (
-            "Image uploaded successfully. "
-            "OCR extraction will be added in the next version."
-        )
+        extracted_text = extract_ocr_text(file_content)
 
     document_type = detect_document_type(
         extracted_text
