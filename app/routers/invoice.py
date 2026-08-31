@@ -82,6 +82,25 @@ def extract_number(pattern, text, default=0):
 
 
 # =========================
+# RATE EXTRACTION
+# =========================
+
+def extract_tax_rate(tax_name, text):
+
+    pattern = rf"{tax_name}\s*\(\s*([\d.]+)%\s*\)"
+
+    value = extract_value(pattern, text)
+
+    if value is None:
+        return None
+
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+# =========================
 # GENERIC ITEM EXTRACTION
 # =========================
 
@@ -179,6 +198,143 @@ def extract_items(text: str):
 
 
 # =========================
+# GST TAX VALIDATION
+# =========================
+
+def validate_tax(
+    subtotal,
+    cgst,
+    sgst,
+    igst,
+    cgst_rate,
+    sgst_rate,
+    igst_rate
+):
+
+    tolerance = 0.01
+
+    checks = []
+    rates_found = False
+
+    # -------------------------
+    # CGST
+    # -------------------------
+
+    if cgst_rate is not None:
+
+        rates_found = True
+
+        expected_cgst = subtotal * cgst_rate / 100
+
+        difference = abs(
+            expected_cgst - cgst
+        )
+
+        checks.append({
+            "tax": "CGST",
+            "rate": cgst_rate,
+            "expected": round(
+                expected_cgst, 2
+            ),
+            "invoice_amount": round(
+                cgst, 2
+            ),
+            "difference": round(
+                difference, 2
+            ),
+            "status": difference <= tolerance
+        })
+
+    # -------------------------
+    # SGST
+    # -------------------------
+
+    if sgst_rate is not None:
+
+        rates_found = True
+
+        expected_sgst = subtotal * sgst_rate / 100
+
+        difference = abs(
+            expected_sgst - sgst
+        )
+
+        checks.append({
+            "tax": "SGST",
+            "rate": sgst_rate,
+            "expected": round(
+                expected_sgst, 2
+            ),
+            "invoice_amount": round(
+                sgst, 2
+            ),
+            "difference": round(
+                difference, 2
+            ),
+            "status": difference <= tolerance
+        })
+
+    # -------------------------
+    # IGST
+    # -------------------------
+
+    if igst_rate is not None:
+
+        rates_found = True
+
+        expected_igst = subtotal * igst_rate / 100
+
+        difference = abs(
+            expected_igst - igst
+        )
+
+        checks.append({
+            "tax": "IGST",
+            "rate": igst_rate,
+            "expected": round(
+                expected_igst, 2
+            ),
+            "invoice_amount": round(
+                igst, 2
+            ),
+            "difference": round(
+                difference, 2
+            ),
+            "status": difference <= tolerance
+        })
+
+    # -------------------------
+    # FINAL TAX STATUS
+    # -------------------------
+
+    if not rates_found:
+
+        return {
+            "status": "not_verified",
+            "reason": (
+                "GST rate was not found in the invoice."
+            ),
+            "checks": []
+        }
+
+    all_valid = all(
+        check["status"]
+        for check in checks
+    )
+
+    return {
+        "status": "valid" if all_valid else "warning",
+        "reason": (
+            "Tax amounts match the stated GST rates."
+            if all_valid
+            else
+            "One or more tax amounts do not match the stated GST rates."
+        ),
+        "checks": checks
+    }
+
+
+# =========================
 # INVOICE VALIDATION
 # =========================
 
@@ -186,27 +342,68 @@ def validate_invoice(invoice_data):
 
     items = invoice_data["items"]
 
-    subtotal = float(invoice_data["subtotal"] or 0)
-    cgst = float(invoice_data["cgst"] or 0)
-    sgst = float(invoice_data["sgst"] or 0)
-    igst = float(invoice_data["igst"] or 0)
-    grand_total = float(invoice_data["grand_total"] or 0)
+    subtotal = float(
+        invoice_data["subtotal"] or 0
+    )
 
-    # Calculate total from line items
+    cgst = float(
+        invoice_data["cgst"] or 0
+    )
+
+    sgst = float(
+        invoice_data["sgst"] or 0
+    )
+
+    igst = float(
+        invoice_data["igst"] or 0
+    )
+
+    grand_total = float(
+        invoice_data["grand_total"] or 0
+    )
+
+    cgst_rate = invoice_data["cgst_rate"]
+    sgst_rate = invoice_data["sgst_rate"]
+    igst_rate = invoice_data["igst_rate"]
+
+    # -------------------------
+    # ITEM TOTAL CHECK
+    # -------------------------
+
     calculated_items_total = sum(
         float(item["amount"])
         for item in items
     )
 
-    # Check subtotal against item total
     subtotal_difference = abs(
         calculated_items_total - subtotal
     )
 
-    subtotal_check = subtotal_difference <= 0.01
+    subtotal_check = (
+        subtotal_difference <= 0.01
+    )
 
-    # Calculate taxes
-    calculated_tax = cgst + sgst + igst
+    # -------------------------
+    # GST VALIDATION
+    # -------------------------
+
+    tax_validation = validate_tax(
+        subtotal=subtotal,
+        cgst=cgst,
+        sgst=sgst,
+        igst=igst,
+        cgst_rate=cgst_rate,
+        sgst_rate=sgst_rate,
+        igst_rate=igst_rate
+    )
+
+    # -------------------------
+    # GRAND TOTAL CHECK
+    # -------------------------
+
+    calculated_tax = (
+        cgst + sgst + igst
+    )
 
     calculated_grand_total = (
         subtotal + calculated_tax
@@ -216,10 +413,24 @@ def validate_invoice(invoice_data):
         calculated_grand_total - grand_total
     )
 
-    grand_total_check = grand_total_difference <= 0.01
+    grand_total_check = (
+        grand_total_difference <= 0.01
+    )
 
-    # Overall status
-    if subtotal_check and grand_total_check:
+    # -------------------------
+    # OVERALL STATUS
+    # -------------------------
+
+    tax_status_ok = tax_validation["status"] in {
+        "valid",
+        "not_verified"
+    }
+
+    if (
+        subtotal_check
+        and grand_total_check
+        and tax_status_ok
+    ):
         status = "valid"
     else:
         status = "warning"
@@ -240,15 +451,7 @@ def validate_invoice(invoice_data):
             )
         },
 
-        "tax_check": {
-            "status": True,
-            "cgst": round(cgst, 2),
-            "sgst": round(sgst, 2),
-            "igst": round(igst, 2),
-            "total_tax": round(
-                calculated_tax, 2
-            )
-        },
+        "tax_check": tax_validation,
 
         "grand_total_check": {
             "status": grand_total_check,
@@ -296,6 +499,21 @@ def parse_invoice(text: str):
         text
     )
 
+    cgst_rate = extract_tax_rate(
+        "CGST",
+        text
+    )
+
+    sgst_rate = extract_tax_rate(
+        "SGST",
+        text
+    )
+
+    igst_rate = extract_tax_rate(
+        "IGST",
+        text
+    )
+
     cgst = extract_number(
         r"CGST\s*(?:\(\s*[\d.]+%\s*\))?\s*:\s*[^\d]*([\d,]+(?:\.\d+)?)",
         text
@@ -336,7 +554,9 @@ def parse_invoice(text: str):
     items = extract_items(text)
 
     invoice_data = {
+
         "invoice_number": invoice_number,
+
         "invoice_date": invoice_date,
 
         "seller": {
@@ -351,9 +571,15 @@ def parse_invoice(text: str):
         "items": items,
 
         "subtotal": subtotal,
+
+        "cgst_rate": cgst_rate,
+        "sgst_rate": sgst_rate,
+        "igst_rate": igst_rate,
+
         "cgst": cgst,
         "sgst": sgst,
         "igst": igst,
+
         "grand_total": grand_total
     }
 
