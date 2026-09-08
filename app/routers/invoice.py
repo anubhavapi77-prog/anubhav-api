@@ -1,4 +1,5 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile, File, Depends
+from app.security import verify_api_key
 from pypdf import PdfReader
 from io import BytesIO
 import re
@@ -2191,7 +2192,7 @@ def parse_pharmacy_bill(text: str):
 # INVOICE EXTRACTION API
 # =========================
 
-@router.post("/extract")
+@router.post("/extract", dependencies=[Depends(verify_api_key)])
 async def extract_invoice(
     file: UploadFile = File(...)
 ):

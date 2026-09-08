@@ -1,7 +1,8 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 from app.routers.invoice import router as invoice_router
+from app.security import verify_api_key
 
 
 app = FastAPI(
@@ -52,7 +53,8 @@ def home():
 # GST CALCULATE
 # =========================
 
-@app.post("/v1/gst/calculate")
+@app.post("/v1/gst/calculate", dependencies=[Depends(verify_api_key)])
+
 def calculate_gst(data: GSTRequest):
 
     if data.gst_rate not in VALID_GST_RATES:
@@ -96,7 +98,7 @@ def calculate_gst(data: GSTRequest):
 # GST INCLUSIVE
 # =========================
 
-@app.post("/v1/gst/inclusive")
+@app.post("/v1/gst/inclusive", dependencies=[Depends(verify_api_key)])
 def calculate_gst_inclusive(data: GSTInclusiveRequest):
 
     if data.gst_rate not in VALID_GST_RATES:
