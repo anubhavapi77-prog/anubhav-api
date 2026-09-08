@@ -13,3 +13,20 @@ def test_invoice_extract_endpoint_rejects_missing_file():
     )
 
     assert response.status_code == 422
+
+
+def test_invoice_extract_endpoint_requires_api_key():
+    response = client.post(
+        "/v1/invoice/extract"
+    )
+
+    assert response.status_code == 401
+
+
+def test_invoice_extract_endpoint_rejects_invalid_api_key():
+    response = client.post(
+        "/v1/invoice/extract",
+        headers={"X-API-Key": "wrong-key"},
+    )
+
+    assert response.status_code == 401
