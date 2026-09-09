@@ -2,42 +2,109 @@ import os
 
 from fastapi import Header, HTTPException
 
-from app.usage import quota_available, record_usage
+from app.accounts import get_api_key
 from app.clients import get_client_by_api_key
+from app.usage import (
+    account_quota_available,
+    quota_available,
+    record_usage,
+)
 
 
 API_KEY = os.getenv("ANUBHAV_API_KEY")
 
 
 def authenticate_api_key(x_api_key: str | None = Header(default=None)):
-    if not API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="API key is not configured."
-        )
-
-    client = get_client_by_api_key(x_api_key)
-
-    if not client:
+    if not x_api_key:
         raise HTTPException(
             status_code=401,
             detail="Invalid or missing API key."
         )
 
-    return True
+    # Existing client API key
+    client = get_client_by_api_key(x_api_key)
+
+    if client:
+        return {
+            "type": "client",
+            "client": client,
+        }
+
+    # M8 project API key
+    for key_id in list_api_key_ids():
+        key_data = get_api_key(key_id)
+
+        if key_data and key_data["api_key"] == x_api_key:
+            return {
+                "type": "account",
+                "key_data": key_data,
+            }
+
+    # Development bootstrap key
+    if API_KEY and x_api_key == API_KEY:
+        return {
+            "type": "environment",
+        }
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid or missing API key."
+    )
+
+
+def list_api_key_ids():
+    from app.accounts import api_keys
+
+    return api_keys.keys()
 
 
 def verify_api_key(x_api_key: str | None = Header(default=None)):
-    authenticate_api_key(x_api_key)
+    auth = authenticate_api_key(x_api_key)
 
-    client = get_client_by_api_key(x_api_key)
+    # Existing client-based API key
+    if auth["type"] == "client":
+        client = auth["client"]
 
-    if not quota_available(x_api_key, client["plan"]):
-        raise HTTPException(
-            status_code=429,
-            detail="API usage quota exceeded."
-        )
+        if not quota_available(
+            x_api_key,
+            client["plan"],
+        ):
+            raise HTTPException(
+                status_code=429,
+                detail="API usage quota exceeded."
+            )
 
-    record_usage(x_api_key)
+        record_usage(x_api_key)
 
-    return True
+        return True
+
+    # M8 account-level shared quota
+    if auth["type"] == "account":
+        account_id = auth["key_data"]["account_id"]
+
+        if not account_quota_available(account_id):
+            raise HTTPException(
+                status_code=429,
+                detail="API usage quota exceeded."
+            )
+
+        record_usage(x_api_key)
+
+        return True
+
+    # Environment development key
+    if auth["type"] == "environment":
+        if not quota_available(x_api_key):
+            raise HTTPException(
+                status_code=429,
+                detail="API usage quota exceeded."
+            )
+
+        record_usage(x_api_key)
+
+        return True
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid or missing API key."
+    )
