@@ -2,10 +2,11 @@ from fastapi import FastAPI, HTTPException, Depends, Header
 from pydantic import BaseModel, Field
 
 from app.routers.invoice import router as invoice_router
-from app.security import verify_api_key
+from app.security import verify_api_key, authenticate_api_key
+from app.clients import get_client_by_api_key
 
 from app.usage import get_usage
-
+from app.plans import PLANS
 
 app = FastAPI(
     title="ANUBHAV API",
@@ -54,12 +55,46 @@ def home():
 # USAGE
 # =========================
 
-@app.get("/v1/usage", dependencies=[Depends(verify_api_key)])
+@app.get("/v1/usage", dependencies=[Depends(authenticate_api_key)])
 def usage(x_api_key: str = Header(...)):
     return {
         "usage_count": get_usage(x_api_key)
     }
 
+
+# =========================
+# PLAN DETAILS
+# =========================
+
+@app.get("/v1/plan", dependencies=[Depends(authenticate_api_key)])
+def plan_details(x_api_key: str = Header(...)):
+    client = get_client_by_api_key(x_api_key)
+
+    if not client:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key."
+        )
+
+    plan_name = client["plan"]
+    plan_config = PLANS.get(plan_name, PLANS["free"])
+
+    quota = plan_config["quota"]
+
+    if client["activation_bonus_granted"]:
+        quota += plan_config["activation_bonus"]
+
+    used = get_usage(x_api_key)
+
+    return {
+        "plan": plan_name,
+        "price": plan_config["price"],
+        "quota": quota,
+        "activation_bonus": plan_config["activation_bonus"],
+        "activation_bonus_granted": client["activation_bonus_granted"],
+        "used": used,
+        "remaining": max(quota - used, 0),
+    }
 
 # =========================
 # GST CALCULATE

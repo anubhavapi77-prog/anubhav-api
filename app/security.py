@@ -9,7 +9,7 @@ from app.clients import get_client_by_api_key
 API_KEY = os.getenv("ANUBHAV_API_KEY")
 
 
-def verify_api_key(x_api_key: str | None = Header(default=None)):
+def authenticate_api_key(x_api_key: str | None = Header(default=None)):
     if not API_KEY:
         raise HTTPException(
             status_code=500,
@@ -23,6 +23,14 @@ def verify_api_key(x_api_key: str | None = Header(default=None)):
             status_code=401,
             detail="Invalid or missing API key."
         )
+
+    return True
+
+
+def verify_api_key(x_api_key: str | None = Header(default=None)):
+    authenticate_api_key(x_api_key)
+
+    client = get_client_by_api_key(x_api_key)
 
     if not quota_available(x_api_key, client["plan"]):
         raise HTTPException(
