@@ -1,14 +1,10 @@
 from collections import defaultdict
 
+from app.plans import PLANS
+from app.clients import get_client_by_api_key
+
 
 _usage = defaultdict(int)
-
-PLAN_QUOTAS = {
-    "free": 25,
-    "basic": 500,
-    "pro": 2500,
-    "business": 5000,
-}
 
 
 def record_usage(api_key: str) -> int:
@@ -21,7 +17,21 @@ def get_usage(api_key: str) -> int:
 
 
 def get_quota(api_key: str, plan: str = "free") -> int:
-    return PLAN_QUOTAS.get(plan, PLAN_QUOTAS["free"])
+    client = get_client_by_api_key(api_key)
+
+    if client:
+        plan = client["plan"]
+
+        plan_config = PLANS.get(plan, PLANS["free"])
+
+        quota = plan_config["quota"]
+
+        if client["activation_bonus_granted"]:
+            quota += plan_config["activation_bonus"]
+
+        return quota
+
+    return PLANS.get(plan, PLANS["free"])["quota"]
 
 
 def quota_available(api_key: str, plan: str = "free") -> bool:
