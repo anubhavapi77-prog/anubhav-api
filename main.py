@@ -1,8 +1,10 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Header
 from pydantic import BaseModel, Field
 
 from app.routers.invoice import router as invoice_router
 from app.security import verify_api_key
+
+from app.usage import get_usage
 
 
 app = FastAPI(
@@ -46,6 +48,16 @@ def home():
     return {
         "message": "ANUBHAV API is running",
         "status": "success"
+    }
+
+# =========================
+# USAGE
+# =========================
+
+@app.get("/v1/usage", dependencies=[Depends(verify_api_key)])
+def usage(x_api_key: str = Header(...)):
+    return {
+        "usage_count": get_usage(x_api_key)
     }
 
 
