@@ -13,6 +13,8 @@ from app.monitoring import (
     is_usage_suspicious,
 )
 from app.usage import get_account_usage, get_account_quota
+from app.accounts import api_keys
+from app.dashboard import get_dashboard_summary
 
 app = FastAPI(
     title="ANUBHAV API",
@@ -150,6 +152,60 @@ def monitoring(x_api_key: str = Header(...)):
         summary["suspicious_reason"] = None
 
     return summary
+
+
+# =========================
+# CUSTOMER DASHBOARD
+# =========================
+
+@app.get("/v1/dashboard", dependencies=[Depends(authenticate_api_key)])
+def dashboard(x_api_key: str = Header(...)):
+    
+    auth = authenticate_api_key(x_api_key)
+
+    if auth["type"] == "account":
+        account_id = auth["key_data"]["account_id"]
+
+        client = get_client_by_api_key(x_api_key)
+
+        if client:
+            plan_name = client["plan"]
+        else:
+            plan_name = "free"
+
+        usage = get_account_usage(account_id)
+        quota = get_account_quota(account_id, plan_name)
+
+    elif auth["type"] == "client":
+        client = auth["client"]
+        
+        account_id = None
+
+        for key_data in api_keys.values():
+            if key_data["api_key"] == x_api_key:
+                account_id = key_data["account_id"]
+                break
+        plan_name = client["plan"]
+
+        usage = get_usage(x_api_key)
+        quota = get_quota(x_api_key, plan_name)
+
+    else:
+        account_id = "environment"
+        plan_name = "free"
+
+        usage = get_usage(x_api_key)
+        quota = get_quota(x_api_key)
+
+    plan_config = PLANS.get(plan_name, PLANS["free"])
+
+    return get_dashboard_summary(
+        account_id=account_id,
+        plan=plan_name,
+        price=plan_config["price"],
+        quota=quota,
+        used=usage,
+    )
 
 @app.post("/v1/gst/calculate", dependencies=[Depends(verify_api_key)])
 
