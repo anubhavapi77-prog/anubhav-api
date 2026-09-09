@@ -5,8 +5,14 @@ from app.routers.invoice import router as invoice_router
 from app.security import verify_api_key, authenticate_api_key
 from app.clients import get_client_by_api_key
 
-from app.usage import get_usage
+from app.usage import get_usage, get_quota
 from app.plans import PLANS
+
+from app.monitoring import (
+    get_usage_summary,
+    is_usage_suspicious,
+)
+from app.usage import get_account_usage, get_account_quota
 
 app = FastAPI(
     title="ANUBHAV API",
@@ -99,6 +105,51 @@ def plan_details(x_api_key: str = Header(...)):
 # =========================
 # GST CALCULATE
 # =========================
+
+@app.get("/v1/monitoring", dependencies=[Depends(authenticate_api_key)])
+def monitoring(x_api_key: str = Header(...)):
+    auth = authenticate_api_key(x_api_key)
+
+    if auth["type"] == "account":
+        account_id = auth["key_data"]["account_id"]
+
+        usage = get_account_usage(account_id)
+        quota = get_account_quota(account_id)
+
+    elif auth["type"] == "client":
+        account_id = auth["client"]["api_key"]
+
+        usage = get_usage(x_api_key)
+        quota = get_quota(
+            x_api_key,
+            auth["client"]["plan"],
+        )
+
+    else:
+        account_id = "environment"
+
+        usage = get_usage(x_api_key)
+        quota = get_quota(x_api_key)
+
+    summary = get_usage_summary(
+        account_id=account_id,
+        usage=usage,
+        quota=quota,
+    )
+
+    summary["suspicious"] = is_usage_suspicious(
+        usage=summary["usage"],
+        quota=summary["quota"],
+    )
+
+    if summary["suspicious"]:
+        summary["suspicious_reason"] = (
+            "Usage has reached 90% or more of the account quota."
+        )
+    else:
+        summary["suspicious_reason"] = None
+
+    return summary
 
 @app.post("/v1/gst/calculate", dependencies=[Depends(verify_api_key)])
 
