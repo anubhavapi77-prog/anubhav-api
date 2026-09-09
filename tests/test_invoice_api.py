@@ -7,7 +7,7 @@ from main import app
 
 client = TestClient(app)
 
-API_KEY = os.getenv("ANUBHAV_API_KEY")
+API_KEY = os.getenv("ANUBHAV_API_KEY", "anubhav-dev-key-2026")
 
 
 def test_invoice_extract_endpoint_rejects_missing_file():
