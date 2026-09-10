@@ -257,7 +257,7 @@ def calculate_gst(data: GSTRequest):
 # PAYMENT ACTIVATION
 # =========================
 
-@app.post("/v1/payment/activate")
+@app.post("/v1/payment/activate", dependencies=[Depends(verify_api_key)])
 def payment_activation(data: PaymentActivationRequest):
     activated = activate_paid_plan(
         client_id=data.client_id,

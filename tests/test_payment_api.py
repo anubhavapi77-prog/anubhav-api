@@ -16,6 +16,7 @@ def test_payment_activation_endpoint_activates_paid_plan():
 
     response = client.post(
         "/v1/payment/activate",
+        headers={"X-API-Key": "payment-api-basic-key"},
         json={
             "client_id": "payment-api-basic-001",
             "plan": "basic",
@@ -46,6 +47,7 @@ def test_payment_activation_endpoint_rejects_failed_payment():
 
     response = client.post(
         "/v1/payment/activate",
+        headers={"X-API-Key": "payment-api-failed-key"},
         json={
             "client_id": "payment-api-failed-001",
             "plan": "basic",
@@ -74,6 +76,7 @@ def test_payment_activation_endpoint_rejects_pending_and_cancelled():
 
     pending_response = client.post(
         "/v1/payment/activate",
+        headers={"X-API-Key": "payment-api-pending-key"},
         json={
             "client_id": "payment-api-pending-001",
             "plan": "pro",
@@ -97,6 +100,7 @@ def test_payment_activation_endpoint_rejects_pending_and_cancelled():
 
     cancelled_response = client.post(
         "/v1/payment/activate",
+        headers={"X-API-Key": "payment-api-cancelled-key"},
         json={
             "client_id": "payment-api-cancelled-001",
             "plan": "business",
@@ -111,3 +115,15 @@ def test_payment_activation_endpoint_rejects_pending_and_cancelled():
 
     assert cancelled_client["plan"] == "free"
     assert cancelled_client["activation_bonus_granted"] is False
+
+def test_payment_activation_endpoint_requires_api_key():
+    response = client.post(
+        "/v1/payment/activate",
+        json={
+            "client_id": "unknown-client",
+            "plan": "basic",
+            "payment_status": "success",
+        },
+    )
+
+    assert response.status_code == 401
