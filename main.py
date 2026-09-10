@@ -15,6 +15,7 @@ from app.monitoring import (
 from app.usage import get_account_usage, get_account_quota
 from app.accounts import api_keys
 from app.dashboard import get_dashboard_summary
+from app.payment import activate_paid_plan
 
 app = FastAPI(
     title="ANUBHAV API",
@@ -47,6 +48,10 @@ class GSTInclusiveRequest(BaseModel):
     total_amount: float = Field(..., gt=0)
     gst_rate: float
 
+class PaymentActivationRequest(BaseModel):
+    client_id: str
+    plan: str
+    payment_status: str
 
 # =========================
 # HOME
@@ -247,6 +252,31 @@ def calculate_gst(data: GSTRequest):
         "total_amount": round(total_amount, 2)
     }
 
+
+# =========================
+# PAYMENT ACTIVATION
+# =========================
+
+@app.post("/v1/payment/activate")
+def payment_activation(data: PaymentActivationRequest):
+    activated = activate_paid_plan(
+        client_id=data.client_id,
+        plan=data.plan,
+        payment_status=data.payment_status,
+    )
+
+    if not activated:
+        raise HTTPException(
+            status_code=400,
+            detail="Payment activation failed.",
+        )
+
+    return {
+        "client_id": data.client_id,
+        "plan": data.plan,
+        "payment_status": data.payment_status,
+        "activated": True,
+    }
 
 # =========================
 # GST INCLUSIVE
