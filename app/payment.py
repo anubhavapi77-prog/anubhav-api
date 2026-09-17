@@ -37,7 +37,23 @@ def activate_paid_plan(
     if not client:
         return False
 
-    client["plan"] = plan
+    from app.database import get_connection
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        UPDATE client
+        SET plan = %s
+        WHERE client_id = %s
+        """,
+        (plan, client_id),
+    )
+
+    conn.commit()
+    cur.close()
+    conn.close()
 
     grant_activation_bonus(client_id)
 

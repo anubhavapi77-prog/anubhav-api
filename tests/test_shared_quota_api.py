@@ -93,6 +93,23 @@ def test_shared_account_quota_rejects_request_after_limit():
     assert response.status_code == 429
 
 def test_account_api_key_can_be_resolved():
+    create_account(
+        "api-quota-account-001",
+        "API Quota Company",
+    )
+
+    create_project(
+        "api-quota-project-002",
+        "api-quota-account-001",
+        "Development",
+    )
+
+    create_api_key(
+        "api-quota-key-002",
+        "api-quota-project-002",
+        "api-development-key",
+    )
+
     from app.accounts import get_api_key
 
     key_data = get_api_key("api-quota-key-002")

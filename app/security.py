@@ -53,9 +53,19 @@ def authenticate_api_key(x_api_key: str | None = Header(default=None)):
 
 
 def list_api_key_ids():
-    from app.accounts import api_keys
+    from app.database import get_connection
 
-    return api_keys.keys()
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT key_id FROM api_key")
+
+    rows = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    return [row[0] for row in rows]
 
 
 def verify_api_key(x_api_key: str | None = Header(default=None)):

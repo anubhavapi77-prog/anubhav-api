@@ -2,6 +2,33 @@ clients = {}
 
 
 def create_client(client_id: str, api_key: str, plan: str = "free"):
+    from app.database import get_connection
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        INSERT INTO client (
+            client_id,
+            api_key,
+            plan,
+            activation_bonus_granted
+        )
+        VALUES (%s, %s, %s, %s)
+        """,
+        (
+            client_id,
+            api_key,
+            plan,
+            False,
+        ),
+    )
+
+    conn.commit()
+    cur.close()
+    conn.close()
+
     clients[client_id] = {
         "api_key": api_key,
         "plan": plan,
@@ -10,17 +37,64 @@ def create_client(client_id: str, api_key: str, plan: str = "free"):
 
     return clients[client_id]
 
-
 def get_client(client_id: str):
-    return clients.get(client_id)
+    from app.database import get_connection
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        SELECT client_id, api_key, plan, activation_bonus_granted
+        FROM client
+        WHERE client_id = %s
+        """,
+        (client_id,),
+    )
+
+    row = cur.fetchone()
+
+    cur.close()
+    conn.close()
+
+    if not row:
+        return None
+
+    return {
+        "api_key": row[1],
+        "plan": row[2],
+        "activation_bonus_granted": row[3],
+    }
 
 
 def get_client_by_api_key(api_key: str):
-    for client in clients.values():
-        if client["api_key"] == api_key:
-            return client
+    from app.database import get_connection
 
-    return None
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        SELECT client_id, api_key, plan, activation_bonus_granted
+        FROM client
+        WHERE api_key = %s
+        """,
+        (api_key,),
+    )
+
+    row = cur.fetchone()
+
+    cur.close()
+    conn.close()
+
+    if not row:
+        return None
+
+    return {
+        "api_key": row[1],
+        "plan": row[2],
+        "activation_bonus_granted": row[3],
+    }
 
 
 def grant_activation_bonus(client_id: str) -> bool:
@@ -35,9 +109,24 @@ def grant_activation_bonus(client_id: str) -> bool:
     if client["plan"] == "free":
         return False
 
-    client["activation_bonus_granted"] = True
+    from app.database import get_connection
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        UPDATE client
+        SET activation_bonus_granted = %s
+        WHERE client_id = %s
+        """,
+        (True, client_id),
+    )
+
+    conn.commit()
+    cur.close()
+    conn.close()
 
     return True
 
 
-create_client("dev-client", "anubhav-dev-key-2026", "free")
